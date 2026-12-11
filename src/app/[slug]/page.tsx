@@ -18,6 +18,60 @@ export async function generateStaticParams() {
 const page = async ({ params }: { params: { slug: string } }) => {
   const { data, errors } = await fetchShopItem(params.slug);
 
+  const handleSubmit = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+
+    if (!email) {
+      setErrorMessage(
+        "Please enter the email where you would like your download link to be sent",
+      );
+
+      return;
+    }
+
+    try {
+      if (!stripe || !elements) {
+        setErrorMessage(
+          "stripe.js failed to load, check your browser settings and reload the page",
+        );
+        return;
+      }
+
+      const checkoutResponse = await fetch(
+        `${process.env.NEXT_PUBLIC_BASEURL}/api/checkout_sessions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            line_items: [
+              {
+                price_data: {
+                  currency: "gbp",
+                  product_data: {
+                    name: title,
+                  },
+                  unit_amount: Math.round(parseInt(price) * 100), // Convert price to cents
+                },
+                quantity: 1,
+              },
+            ],
+          }),
+        },
+      );
+
+      const { sessionId } = await checkoutResponse.json();
+      const { error } = await stripe.redirectToCheckout({ sessionId });
+
+      if (error) {
+        setErrorMessage("Checkout error");
+        console.error({ stripeError: error });
+      }
+    } catch (err) {
+      setErrorMessage("Checkout error");
+      console.error(err);
+    }
+  };
+
   if (errors) {
     throw new Error("Couldn't load page content");
   }

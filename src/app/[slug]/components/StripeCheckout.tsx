@@ -6,6 +6,7 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { useState } from "react";
+import { Z_TREES } from "zlib";
 
 type Props = { title: string; price: string };
 
@@ -15,6 +16,65 @@ const StripeCheckout: React.FC<Props> = ({ title, price }) => {
 
   const [errorMessage, setErrorMessage] = useState("");
   const [email, setEmail] = useState("");
+
+  // const handleSubmit = async (event: React.MouseEvent<HTMLButtonElement>) => {
+  //   event.preventDefault();
+
+  //   if (!email) {
+  //     setErrorMessage(
+  //       "Please enter the email where you would like your download link to be sent",
+  //     );
+
+  //     return;
+  //   }
+
+  //   if (!stripe || !elements) {
+  //     setErrorMessage(
+  //       "stripe.js failed to load, check your browser settings and reload the page",
+  //     );
+  // Stripe.js hasn't yet loaded.
+  // return;
+  // }
+
+  //   const { error }: { error: any } = await stripe.confirmPayment({
+  //     //`Elements` instance that was used to create the Payment Element
+  //     elements,
+  //     confirmParams: {
+  //       return_url: `${process.env.NEXT_PUBLIC_BASEURL}/thank-you?email=${email}`,
+  //     },
+  //   });
+
+  //   if (error) {
+  //     setErrorMessage(error?.message);
+  //   } else {
+  //     try {
+  //       const response = await fetch(
+  //         `${process.env.NEXT_PUBLIC_BASEURL}/api/handle-payment`,
+  //         {
+  //           method: "POST",
+  //           headers: {
+  //             "Content-Type": "application/json",
+  //           },
+  //           body: JSON.stringify({ email }),
+  //         },
+  //       );
+
+  //       if (!response.ok) {
+  //         throw new Error(
+  //           `Error generating download token. status: ${response.status}`,
+  //         );
+  //       }
+
+  //       const data = await response.json();
+  //       console.log("Response data:", data);
+
+  //       return data;
+  //     } catch (error) {
+  //       console.error("Error generating download token:", error);
+  //       throw error;
+  //     }
+  //   }
+  // };
 
   const handleSubmit = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -27,51 +87,46 @@ const StripeCheckout: React.FC<Props> = ({ title, price }) => {
       return;
     }
 
-    if (!stripe || !elements) {
-      setErrorMessage(
-        "stripe.js failed to load, check your browser settings and reload the page",
-      );
-      // Stripe.js hasn't yet loaded.
-      return;
-    }
-
-    // const { error }: { error: any } = await stripe.confirmPayment({
-    //   //`Elements` instance that was used to create the Payment Element
-    //   elements,
-    //   confirmParams: {
-    //     return_url: `${process.env.NEXT_PUBLIC_BASEURL}/thank-you&email=${email}`,
-    //   },
-    // });
-
-    if (false) {
-      setErrorMessage(error?.message);
-    } else {
-      try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_BASEURL}/api/handle-payment`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ email }),
-          },
+    try {
+      if (!stripe || !elements) {
+        setErrorMessage(
+          "stripe.js failed to load, check your browser settings and reload the page",
         );
-
-        if (!response.ok) {
-          throw new Error(
-            `Error generating download token. status: ${response.status}`,
-          );
-        }
-
-        const data = await response.json();
-        console.log("Response data:", data);
-
-        return data;
-      } catch (error) {
-        console.error("Error generating download token:", error);
-        throw error;
+        return;
       }
+
+      const checkoutResponse = await fetch(
+        `${process.env.NEXT_PUBLIC_BASEURL}/api/checkout_sessions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            line_items: [
+              {
+                price_data: {
+                  currency: "gbp",
+                  product_data: {
+                    name: title,
+                  },
+                  unit_amount: Math.round(parseInt(price) * 100), // Convert price to cents
+                },
+                quantity: 1,
+              },
+            ],
+          }),
+        },
+      );
+
+      const { sessionId } = await checkoutResponse.json();
+      const { error } = await stripe.redirectToCheckout({ sessionId });
+
+      if (error) {
+        setErrorMessage("Checkout error");
+        console.error({ stripeError: error });
+      }
+    } catch (err) {
+      setErrorMessage("Checkout error");
+      console.error(err);
     }
   };
 
@@ -95,7 +150,7 @@ const StripeCheckout: React.FC<Props> = ({ title, price }) => {
             value={email}
             placeholder="email"
             type="email"
-            className="rounded-md text-gray-700 py-3 px-5"
+            className="font-sans rounded-md text-gray-700 py-3 px-5"
           />
         </div>
         <div className="px-3 py-10">
